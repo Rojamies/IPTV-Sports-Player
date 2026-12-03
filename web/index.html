@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<title>Sports IPTV</title><link rel="stylesheet" href="styles.css">
+</head><body>
+<header id="top">
+  <nav><button data-tab="games" class="on">Games</button><button data-tab="channels">Channels</button></nav>
+  <button id="gear" aria-label="Settings">⚙</button>
+</header>
+<main id="view"></main>
+
+<section id="detail" hidden></section>
+
+<section id="player" class="ui" hidden>
+  <video id="v" playsinline autoplay></video>
+  <div id="spin" hidden>Connecting…</div>
+  <div id="ptop"><button id="pback" aria-label="Back">←</button><div><b id="ptitle"></b><small id="psub"></small></div></div>
+  <div id="pbar">
+    <button id="pplay" aria-label="Play/Pause">⏯</button>
+    <button id="pqs">⇄ Quick Switch</button>
+    <button id="pfs" aria-label="Fullscreen">⛶</button>
+  </div>
+  <div id="perr" hidden><p id="perrmsg"></p>
+    <button id="prec">Reconnect</button><button id="pnext">Try another broadcast</button><button id="pclose">Back</button></div>
+  <aside id="drawer"><div class="handle"></div><h3>Quick Switch</h3><div id="qslist"></div></aside>
+</section>
+
+<dialog id="settings"><form method="dialog">
+  <h3>Provider login</h3>
+  <p class="muted">Stored only in this browser. Never in the app's code.</p>
+  <input id="srv" placeholder="Server URL (https://…)" autocapitalize="off" autocomplete="off">
+  <input id="usr" placeholder="Username" autocapitalize="off" autocomplete="off">
+  <input id="pwd" placeholder="Password" type="password" autocomplete="off">
+  <p id="setmsg" class="muted"></p>
+  <button id="save" value="x">Save &amp; load channels</button>
+  <button id="reload" type="button">Reload channel list</button>
+  <button id="signout" type="button" class="danger">Remove login from this device</button>
+  <button value="cancel" class="ghost">Close</button>
+</form></dialog>
+<div id="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script type="module" src="js/app.js"></script>
+</body></html>

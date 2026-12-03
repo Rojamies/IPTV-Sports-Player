@@ -1,0 +1,27 @@
+# Decisions and findings
+
+## Confirmed (Phase 0, tested against the provider on 2026-12-02)
+- Xtream Codes API; login works; 2 max connections; EPG available from the same login.
+- Provider is HTTPS and sends `Access-Control-Allow-Origin: *` on API, playlists and segments.
+- Live streams are available as `.ts` and `.m3u8`. Tested linear channels (ESPN, ESPN2) are H.264 + AAC (ESPN also has AC-3).
+- ~41k live channels; ~6.3k have names like `PREFIX NN: Team A vs. Team B @ 2 Dec 06:00 PM ET`.
+- Event channels only stream during their time slot (confirmed by owner).
+- Playback via hls.js works in Chrome on the owner's Android phone (Phase 0b test page).
+
+## Decisions
+- **Architecture: static PWA, no backend** (Option A). Credentials are typed into the app once and kept in that
+  browser's localStorage only. Nothing secret is in the repo. `xtream.env` and `reports/` are git-ignored.
+- Plain JavaScript, no build step (same style as Sports Calendar). hls.js loaded from jsDelivr (vendor later if needed).
+- Schedules/scores: ESPN public scoreboard feed (unofficial). Favorites seeded from Sports Calendar, keyed by league + team id.
+- Fallback: Android APK (ExoPlayer) if the PWA proves unreliable.
+
+## Matching and ranking
+- Event channels: parse teams + ET start time from the name; both teams must match; time within 90 min = Confirmed,
+  within 5 h or missing = Probable, teams partial = Probable. Linear: national network named by ESPN = Unverified.
+- Rank: confidence tier, main before alternate, on-device reliability (worked/failed), quality. No viewing-history personalization.
+- Reliability is learned only from real playback on this device. No background probing (2-connection limit).
+
+## Not built yet / assumptions
+- EPG-based matching for linear channels (currently ESPN broadcast names only). M3U URL fallback. Favorite-team editing.
+- Local-affiliate matching (ABC/CBS/NBC/FOX + city) is a guess and ranked lowest.
+- Orientation restore on fullscreen exit relies on `screen.orientation.unlock()`; verify on the phone.

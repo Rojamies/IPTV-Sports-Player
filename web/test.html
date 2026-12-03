@@ -1,0 +1,41 @@
+<!DOCTYPE html><meta charset="utf-8"><title>match tests</title><pre id="o"></pre>
+<script type="module">
+import { parseChannel, matchGame, rank, parseTime } from './js/match.js';
+const out = []; let bad = 0;
+const ok = (c, m) => { if (!c) bad++; out.push((c ? 'PASS ' : 'FAIL ') + m); };
+const T = (loc, name, abbr, id) => ({ id, location: loc, displayName: name, shortDisplayName: loc, name: name.replace(loc + ' ', ''), abbreviation: abbr });
+const start = Date.parse('2026-12-02T23:00:00Z'); // 6:00 PM ET
+const g = { gid: 'x:1', league: 'mens-college-basketball', state: 'pre', start,
+  home: { team: T('Western Carolina', 'Western Carolina Catamounts', 'WCU', '2717'), score: '' },
+  away: { team: T('Piedmont', 'Piedmont Lions', 'PIED', '9'), score: '' }, nets: ['ESPN+', 'ESPN2'] };
+const now = Date.parse('2026-12-02T15:00:00Z');
+const names = [
+  'ESPN+ 49: Piedmont vs. Western Carolina @ Dec 02 6:00PM ET',
+  'NCAAB 04: Piedmont vs. Western Carolina @ 2 Dec 06:00 PM ET',
+  'Disney+ Events 46: Piedmont vs. Western Carolina @ 2 Dec 06:00 PM ET',
+  'NCAAW B 06: Gardner-Webb vs. Western Carolina @ 2 Dec 11:30 AM ET',
+  'ESPN+ 50: Piedmont vs. Western Carolina @ Nov 20 6:00PM ET',
+  'NFHS Network 76: Monroe Middle School vs. Piedmont Middle School Middle School Girls Basketball @ 1 Dec 06:00 PM ET',
+  'US: ESPN2 FHD', 'US: ESPN FHD', 'US: ESPN 2 HD', 'US: ABC NY HD', 'ESPN+ 14: Gardner-Webb vs. Western Carolina @ Dec 02 11:30AM ET',
+  'ALT ESPN+ 51: Piedmont vs. Western Carolina (Spanish) @ Dec 02 6:00PM ET', 'Sky Sports 01: Foo v Bar Aug 25 7:55 PM CEST'];
+const ch = names.map((n, i) => parseChannel(i, n, 1));
+ok(Math.abs(parseTime('2 Dec 06:00 PM ET', now) - start) < 1000, 'time format A -> 23:00Z');
+ok(Math.abs(parseTime('Dec 02 6:00PM ET', now) - start) < 1000, 'time format B -> 23:00Z');
+ok(parseTime('Aug 25 7:55 PM CEST', now) === null, 'non-ET time ignored');
+ok(ch[0].event && ch[0].a.join(' ') === 'piedmont', 'event parsed');
+ok(ch[6].nk && ch[6].nk.key === 'espn2', 'ESPN2 FHD is network espn2');
+ok(ch[8].nk && ch[8].nk.key === 'espn2', '"ESPN 2 HD" is espn2');
+ok(ch[9].nk && ch[9].nk.local, 'ABC NY is a local');
+const m = matchGame(g, ch);
+const ids = m.map(x => x.ch.id);
+ok(ids.includes(0) && ids.includes(1) && ids.includes(2), 'three exact channels found');
+ok(m.filter(x => x.tier === 4).length >= 3, 'exact channels are tier 4 (confirmed)');
+ok(!ids.includes(3) && !ids.includes(4) && !ids.includes(5) && !ids.includes(10), 'other games, wrong day, other teams excluded');
+ok(ids.includes(6) && !ids.includes(7), 'ESPN2 linear included, ESPN not listed for this game');
+ok(!ids.includes(9), 'ABC local not listed (ABC not a broadcaster)');
+const r = rank(m);
+ok(r[0].tier === 4 && !r[0].ch.alt, 'top result is confirmed main feed');
+ok(r.findIndex(x => x.ch.id === 11) > r.findIndex(x => x.ch.id === 0), 'alternate (Spanish) ranks below main');
+ok(r[r.length - 1].tier === 1, 'linear network ranks last');
+o.textContent = out.join('\n') + `\n\n${bad ? bad + ' FAILED' : 'ALL PASSED'}`;
+</script>

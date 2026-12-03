@@ -1,0 +1,6 @@
+# secrets
+*.env
+.env*
+# generated
+reports/
+__pycache__/
