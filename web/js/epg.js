@@ -34,7 +34,7 @@ export async function checkLinear(game, items) {
   const c = getCreds();
   if (!c || !c.server) return { skip: 'Program guide checks need the Xtream login (not available with a plain M3U playlist).' };
   if (game.state === 'post') return null;
-  const lin = items.filter(m => m.ch.nk && !m.ch.event).slice(0, 12);
+  const lin = items.filter(m => (m.ch.nk || m.ch.team) && !m.ch.event).slice(0, 12);
   const r = { checked: lin.length, confirmed: 0, other: 0, empty: 0, errors: 0, firstError: '' };
   await Promise.all(lin.map(async m => {
     try {

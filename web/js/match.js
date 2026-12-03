@@ -60,6 +60,7 @@ export const broadcastKeys = names => new Set((names || []).map(n => fixKey(norm
 
 const quality = n => /\b(4k|uhd)\b/i.test(n) ? 4 : /\b(fhd|1080p?)\b/i.test(n) ? 3 : /\bhd\b|\b720p?\b/i.test(n) ? 2 : /\bsd\b/i.test(n) ? 1 : 0;
 const ALT = /\b(alt|alternate|backup|spanish|espanol|español|castellano|multi\s?cast|(home|away)\s+feed|radio)\b/i;
+export const isNational = g => broadcastKeys(g.nets).size > 0;
 export const QUALITY_LABEL = ['', 'SD', 'HD', 'FHD', '4K'];
 
 // "College Basketball - Minnesota" -> "Minnesota"; "Michigan State (Big Ten Network)" -> "Michigan State"
@@ -100,12 +101,14 @@ function sideScore(tokens, keys) {
   }
   return best;
 }
-export const TIER_LABEL = { 4: 'Confirmed', 3: 'Probable', 2: 'Probable', 1: 'Unverified', 0.5: 'Unverified', 0.25: 'Unverified' };
+export const TIER_LABEL = { 4: 'Confirmed', 3: 'Probable', 2: 'Probable', 1.5: 'Unverified', 1: 'Unverified', 0.75: 'Unverified', 0.5: 'Unverified', 0.25: 'Unverified' };
 export const TIER_WHY = {
   4: 'Both teams and start time match',
   3: 'Both teams match; start time not in channel name',
   2: 'Teams partly match',
+  1.5: "Team-name channel (no network channel found). Usually carries this team's games, but not confirmed",
   1: 'National network listed as carrying this game; may be blacked out or a different feed',
+  0.75: 'Team-name channel; a network channel is also listed',
   0.5: 'Your local affiliate of a network listed for this game',
   0.25: 'Program guide shows a different program on this channel',
 };
@@ -122,12 +125,22 @@ export function matchGame(g, channels) {
       if (c.start != null) { const d = Math.abs(c.start - g.start); if (d > 5 * 36e5) continue; timeOk = d <= 90 * 6e4; }
       tier = s === 1 ? (timeOk ? 4 : 3) : 2;
       if (c.start != null && !timeOk && tier === 4) tier = 3;
-    } else if (c.nk && nets.has(c.nk.key) && g.state !== 'post') tier = c.nk.local ? 0.5 : 1;
+    } else if (c.team && g.state !== 'post' && teamChannelFor(c, g)) tier = 1.5;
+    else if (c.nk && nets.has(c.nk.key) && g.state !== 'post') tier = c.nk.local ? 0.5 : 1;
     if (!tier) continue;
     const dk = norm(c.name); if (seen.has(dk)) continue; seen.add(dk);   // deduplicate identical channel names
     res.push({ ch: c, tier });
   }
+  // A team-name channel only outranks locals when no national network channel was found.
+  if (res.some(r => r.tier === 1)) for (const r of res) if (r.tier === 1.5) r.tier = 0.75;
   return res;
+}
+
+// Pro-team feed such as "US: NBA CHARLOTTE HORNETS FHD": same league as the game and names one of its teams.
+function teamChannelFor(c, g) {
+  if (!c.lg || c.lg !== g.league || /\bradio\b/i.test(c.name)) return false;
+  const hay = ' ' + norm(c.name) + ' ';
+  return [g.home.team, g.away.team].some(t => [t.displayName, t.name].filter(Boolean).map(norm).some(k => k.length >= 4 && hay.includes(' ' + k + ' ')));
 }
 
 // Objective ranking: confidence tier, main before alternate, verified reliability, quality. No viewing-history personalization.

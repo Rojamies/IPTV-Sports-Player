@@ -1,6 +1,6 @@
 <!DOCTYPE html><meta charset="utf-8"><title>match tests</title><pre id="o"></pre>
 <script type="module">
-import { parseChannel, matchGame, rank, parseTime, setLocals, parseLocals } from './js/match.js';
+import { parseChannel, matchGame, rank, parseTime, setLocals, parseLocals, isNational } from './js/match.js';
 import { parseM3U, toHls, xtreamFromM3U } from './js/m3u.js';
 import { judge } from './js/epg.js';
 const out = []; let bad = 0;
@@ -73,5 +73,23 @@ ok(toHls(pl[0].url).endsWith('/123.m3u8') && toHls(pl[1].url) === 'http://h/a.m3
 const xs = xtreamFromM3U('https://host.example:8080/get.php?username=U1&password=P1&type=m3u_plus');
 ok(xs && xs.user === 'U1' && xs.pass === 'P1' && xs.server === 'https://host.example:8080', 'Xtream login read from get.php URL');
 ok(xtreamFromM3U('https://x.example/list.m3u') === null, 'plain playlist URL gives no login');
+
+// ---- team-name channels and national-network flag ----
+const hor = { gid: 'nba:1', league: 'nba', state: 'pre', start, nets: [], home: { team: { id: '2', location: 'Boston', displayName: 'Boston Celtics', shortDisplayName: 'Celtics', name: 'Celtics', abbreviation: 'BOS' }, score: '' },
+  away: { team: { id: '30', location: 'Charlotte', displayName: 'Charlotte Hornets', shortDisplayName: 'Hornets', name: 'Hornets', abbreviation: 'CHA' }, score: '' } };
+const tc = (id, name, lg = 'nba') => Object.assign(parseChannel(id, name, 1), { team: true, lg });
+const teamCh = [tc(20, 'US: NBA CHARLOTTE HORNETS FHD'), tc(21, 'US: NBA BOSTON CELTICS FHD'), tc(22, 'US: NBA MIAMI HEAT FHD'), tc(23, 'NHL: Charlotte Checkers', 'nhl'),
+  parseChannel(24, 'Radio: Charlotte Hornets', 1)];
+let tm = matchGame(hor, teamCh);
+ok(tm.map(x => x.ch.id).sort().join() === '20,21', 'team channels: both teams, not other teams/leagues/radio');
+ok(tm.every(x => x.tier === 1.5), 'no network channel: team channels get tier 1.5');
+tm = matchGame({ ...hor, nets: ['ESPN'] }, [...teamCh, parseChannel(25, 'US: ESPN FHD', 1)]);
+ok(tm.find(x => x.ch.id === 25).tier === 1 && tm.find(x => x.ch.id === 20).tier === 0.75, 'with network channel: team channels drop to 0.75');
+ok(rank(tm)[0].ch.id === 25 && rank(tm)[1].tier === 0.75, 'ranking: network, then team channels');
+const pan = { gid: 'nfl:1', league: 'nfl', state: 'pre', start, nets: [], home: { team: { id: '29', location: 'Carolina', displayName: 'Carolina Panthers', name: 'Panthers', abbreviation: 'CAR' }, score: '' },
+  away: { team: { id: '1', location: 'Atlanta', displayName: 'Atlanta Falcons', name: 'Falcons', abbreviation: 'ATL' }, score: '' } };
+ok(matchGame(pan, [tc(30, 'NFL Teams: CBS Panthers (WBTV) Charlotte NC', 'nfl'), tc(31, 'NFL ARIZONA CARDINALS', 'nfl')]).map(x => x.ch.id).join() === '30', 'NFL team feed matched by nickname within league');
+ok(matchGame({ ...hor, state: 'post' }, teamCh).length === 0, 'finished games get no team channels');
+ok(isNational({ nets: ['ESPN2', 'SNY'] }) && !isNational({ nets: ['ESPN+', 'FloSports'] }) && !isNational({ nets: [] }), 'national-network detection');
 o.textContent = out.join('\n') + `\n\n${bad ? bad + ' FAILED' : 'ALL PASSED'}`;
 </script>

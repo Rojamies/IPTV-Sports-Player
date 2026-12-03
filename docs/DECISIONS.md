@@ -33,6 +33,15 @@
   (Unverified: whether a given provider's playlist host allows browser CORS.)
 - Provider naming formats handled: `PREFIX NN: Sport - Team A at Team B (Network) @ time`, `US: CBS East`, `US: CBS 4K UHD (Event Only)`.
 
+## Added in build 2026-12-02.5
+- **Team-name channels** (categories like "USA | NBA Teams": `US: NBA CHARLOTTE HORNETS FHD`, `NHL: Buffalo Sabres`, `NFL Teams: CBS Panthers (WBTV)…`).
+  Matched by league + team name/nickname. Tier 1.5 (above locals) when no national network channel exists for the game,
+  0.75 (below it) when one does. They are included in the guide check, so a guide listing can still make them Confirmed.
+- **Game list order:** live/upcoming/final, then favorites, then games on a national network (ESPN, ABC, CBS, TNT, ...), then start time.
+- **Default locals** `wsoc=abc, wbtv=cbs, wcnc=nbc, wjzy=fox` (all four stations exist in the provider catalog).
+- **M3U check (real provider):** `get.php?...&type=m3u_plus` allows browser CORS and parses correctly, but is ~380 MB / 1.5M entries
+  (includes VOD and series). So the app converts a get.php link into Xtream mode instead of downloading it. Pasting any other large playlist will not work on a phone.
+
 ## Not built yet / assumptions
 - Provider's `.ts`-only channels (no `.m3u8`) cannot play in the browser.
 - Orientation restore on fullscreen exit relies on `screen.orientation.unlock()` (works on the owner's phone).

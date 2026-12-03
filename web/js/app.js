@@ -2,10 +2,13 @@ import { get, set } from './store.js';
 import { fetchGames } from './espn.js';
 import { isFavGame, toggleFav, resetFavs, favCount, isFavTeam } from './teams.js';
 import { checkLinear, verdictFor } from './epg.js';
-import { matchGame, rank, TIER_LABEL, TIER_WHY, QUALITY_LABEL, setLocals, parseLocals } from './match.js';
+import { matchGame, rank, TIER_LABEL, TIER_WHY, QUALITY_LABEL, setLocals, parseLocals, isNational } from './match.js';
 import { getCreds, saveCreds, clearCreds, loadCatalog, streamUrl } from './xtream.js';
 
-const BUILD = '2026-12-02.4';
+const BUILD = '2026-12-02.5';
+// Charlotte-area affiliates found in the provider's catalog; editable in settings.
+const DEFAULT_LOCALS = 'wsoc=abc, wbtv=cbs, wcnc=nbc, wjzy=fox';
+const localsText = () => { const t = get('localsText', ''); return !t || t === 'wsoc=abc' ? DEFAULT_LOCALS : t; };
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const S = { games: [], channels: [], catalog: null, tab: 'games', filter: 'today', favOnly: false, q: '', cur: null, note: '' };
@@ -51,7 +54,7 @@ function visibleGames() {
     if (S.filter === 'live') return g.state === 'in';
     if (S.filter === 'today') return g.state === 'in' || (g.start >= t0 && g.start < t1);
     return g.start >= t1 && g.start < t2;
-  }).sort((a, b) => ({ in: 0, pre: 1, post: 2 }[a.state] - { in: 0, pre: 1, post: 2 }[b.state]) || (isFavGame(b) - isFavGame(a)) || a.start - b.start);
+  }).sort((a, b) => ({ in: 0, pre: 1, post: 2 }[a.state] - { in: 0, pre: 1, post: 2 }[b.state]) || (isFavGame(b) - isFavGame(a)) || (isNational(b) - isNational(a)) || a.start - b.start);
 }
 function gameCard(g) {
   const n = S.channels.length ? matches(g).length : null;
@@ -220,7 +223,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { if (e.target.id === 'cq') { S.q = e.target.value; renderChannels(); } });
 
 // ---------- settings ----------
-function openSettings() { const c = getCreds() || {}; $('srv').value = c.server || ''; $('usr').value = c.user || ''; $('pwd').value = c.pass || ''; $('m3u').value = c.m3u || ''; $('locals').value = get('localsText', 'wsoc=abc'); $('setmsg').textContent = (S.catalog ? `${S.channels.length} channels loaded. ` : '') + `${favCount()} favorite teams. Build ${BUILD}.`; $('settings').showModal(); }
+function openSettings() { const c = getCreds() || {}; $('srv').value = c.server || ''; $('usr').value = c.user || ''; $('pwd').value = c.pass || ''; $('m3u').value = c.m3u || ''; $('locals').value = localsText(); $('setmsg').textContent = (S.catalog ? `${S.channels.length} channels loaded. ` : '') + `${favCount()} favorite teams. Build ${BUILD}.`; $('settings').showModal(); }
 $('gear').onclick = openSettings;
 function applyLocals() { set('localsText', $('locals').value); setLocals(parseLocals($('locals').value)); }
 $('save').onclick = () => {
@@ -238,7 +241,7 @@ $('reload').onclick = () => { applyLocals(); $('setmsg').textContent = 'Reloadin
 $('signout').onclick = () => { clearCreds(); S.catalog = null; S.channels = []; $('settings').close(); render(); };
 
 // ---------- boot ----------
-setLocals(parseLocals(get('localsText', 'wsoc=abc')));
+setLocals(parseLocals(localsText()));
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js').catch(() => { });
 render(); refreshGames(); refreshCatalog(false);
 setInterval(() => { if (document.visibilityState === 'visible') refreshGames(); }, 60000);

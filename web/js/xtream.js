@@ -56,5 +56,13 @@ export async function loadCatalog(force = false) {
   return hydrate(data);
 }
 function hydrate(d) {
-  return { t: d.t, cats: d.cats, channels: d.items.map(([id, n, c, u]) => Object.assign(parseChannel(id, n, c), u ? { url: u } : {})) };
+  return { t: d.t, cats: d.cats, channels: d.items.map(([id, n, c, u]) => {
+    const ch = parseChannel(id, n, c), cn = d.cats[c] || '';
+    if (u) ch.url = u;
+    if (!ch.event && /\bteams?\b/i.test(cn)) {   // pro-team feeds live in categories like "USA | NBA Teams"
+      const m = cn.match(/\b(NFL|NBA|NHL|MLB)\b/i);
+      if (m) { ch.team = true; ch.lg = m[1].toLowerCase(); if (/backup/i.test(cn)) ch.alt = true; }
+    }
+    return ch;
+  }) };
 }
