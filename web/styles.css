@@ -45,3 +45,5 @@ dialog::backdrop{background:#000a}dialog form button{width:100%;margin-top:8px}
 .handle{width:40px;height:4px;background:var(--line);border-radius:4px;margin:4px auto 8px}
 .qs{padding:10px 0;border-bottom:1px solid var(--line)}.qs.cur{border-left:3px solid var(--acc);padding-left:8px}
 #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#222;border:1px solid var(--line);padding:10px 16px;border-radius:99px;z-index:99}
+.fvb{border:0;background:none;color:var(--warn);font-size:18px;padding:0 4px}
+details{margin:8px 0}summary{cursor:pointer;color:var(--mut)}

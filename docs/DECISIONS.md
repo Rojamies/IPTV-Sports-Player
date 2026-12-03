@@ -21,7 +21,18 @@
 - Rank: confidence tier, main before alternate, on-device reliability (worked/failed), quality. No viewing-history personalization.
 - Reliability is learned only from real playback on this device. No background probing (2-connection limit).
 
+## Added after first release
+- **Guide (EPG) check for linear channels:** when a game's detail opens, up to 12 candidate network channels are checked with
+  `get_short_epg` (API calls only, no stream connections). A guide listing naming both teams = Confirmed; a different
+  program = Unverified with the program shown. Needs Xtream mode.
+- **Editable favorites:** star toggle next to each team in game detail; stored on the device; reset button in settings.
+- **Local affiliates are user-configured** (`keyword=network`, default `wsoc=abc`). The provider has no city-named locals
+  (confirmed by catalog scan: only single channels like "US: WSOC Charlotte"), so the old "ABC NY"-style guess was removed.
+- **M3U fallback:** paste a playlist URL in settings. A standard `get.php?username=&password=` link is converted to full
+  Xtream mode; any other playlist works for playback with no guide checks. `.ts` live URLs are rewritten to `.m3u8`.
+  (Unverified: whether a given provider's playlist host allows browser CORS.)
+- Provider naming formats handled: `PREFIX NN: Sport - Team A at Team B (Network) @ time`, `US: CBS East`, `US: CBS 4K UHD (Event Only)`.
+
 ## Not built yet / assumptions
-- EPG-based matching for linear channels (currently ESPN broadcast names only). M3U URL fallback. Favorite-team editing.
-- Local-affiliate matching (ABC/CBS/NBC/FOX + city) is a guess and ranked lowest.
-- Orientation restore on fullscreen exit relies on `screen.orientation.unlock()`; verify on the phone.
+- Provider's `.ts`-only channels (no `.m3u8`) cannot play in the browser.
+- Orientation restore on fullscreen exit relies on `screen.orientation.unlock()` (works on the owner's phone).

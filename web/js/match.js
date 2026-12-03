@@ -30,18 +30,30 @@ export function parseTime(s, now = Date.now()) {
 }
 
 // ---- channels ----
-const DROP = new Set(['us', 'usa', 'fhd', 'hd', 'sd', '4k', 'uhd', 'raw', 'hevc', 'h265', '50fps', '60fps', 'backup', 'hdr']);
+const DROP = new Set(['us', 'usa', 'fhd', 'hd', 'sd', '4k', 'uhd', 'raw', 'hevc', 'h265', '50fps', '60fps', 'backup', 'hdr', 'east', 'west', 'event', 'only']);
 const ALIAS = { foxsports1: 'fs1', foxsports2: 'fs2', nfln: 'nflnetwork', nhln: 'nhlnetwork', mlbn: 'mlbnetwork',
   accn: 'accnetwork', secn: 'secnetwork', btn: 'bigtennetwork', cbssn: 'cbssportsnetwork', golf: 'golfchannel' };
 const NETWORKS = new Set(['espn', 'espn2', 'espnu', 'espnews', 'fs1', 'fs2', 'tnt', 'tbs', 'trutv', 'abc', 'cbs', 'nbc', 'fox',
   'nflnetwork', 'mlbnetwork', 'nbatv', 'nhlnetwork', 'accnetwork', 'secnetwork', 'bigtennetwork', 'cbssportsnetwork',
   'golfchannel', 'usanetwork', 'nbcsn']);
-const LOCALS = /^(abc|cbs|nbc|fox)[a-z]{2,3}$/;
+// Local affiliates are user-configured: { keyword: network }, e.g. { wsoc: 'abc' }.
+let LOCALS_MAP = {};
+export const setLocals = m => { LOCALS_MAP = m || {}; };
+export function parseLocals(text) {
+  const m = {};
+  for (const part of (text || '').split(/[,;]|\n/)) {
+    const [k, n] = part.split('=').map(x => norm(x || '').replace(/ /g, ''));
+    if (k && NETWORKS.has(fixKey(n))) m[k] = fixKey(n);
+  }
+  return m;
+}
+export const hasLocalKeyword = name => { const n = norm(name).replace(/ /g, ''); return Object.keys(LOCALS_MAP).some(k => n.includes(k)); };
 const fixKey = k => ALIAS[k] || k;
 function networkInfo(name) {
   const k = fixKey(norm(name).split(' ').filter(t => !DROP.has(t)).join(''));
   if (NETWORKS.has(k)) return { key: k, local: false };
-  const m = k.match(LOCALS); if (m && NETWORKS.has(m[1])) return { key: m[1], local: true };
+  const flat = norm(name).replace(/ /g, '');
+  for (const kw in LOCALS_MAP) if (flat.includes(kw)) return { key: LOCALS_MAP[kw], local: true };
   return null;
 }
 export const broadcastKeys = names => new Set((names || []).map(n => fixKey(norm(n).replace(/ /g, ''))).filter(k => NETWORKS.has(k)));
@@ -49,6 +61,9 @@ export const broadcastKeys = names => new Set((names || []).map(n => fixKey(norm
 const quality = n => /\b(4k|uhd)\b/i.test(n) ? 4 : /\b(fhd|1080p?)\b/i.test(n) ? 3 : /\bhd\b|\b720p?\b/i.test(n) ? 2 : /\bsd\b/i.test(n) ? 1 : 0;
 const ALT = /\b(alt|alternate|backup|spanish|espanol|español|castellano|multi\s?cast|(home|away)\s+feed|radio)\b/i;
 export const QUALITY_LABEL = ['', 'SD', 'HD', 'FHD', '4K'];
+
+// "College Basketball - Minnesota" -> "Minnesota"; "Michigan State (Big Ten Network)" -> "Michigan State"
+const cleanSide = s => s.replace(/\([^)]*\)/g, ' ').split(/\s+-\s+/).pop().split(/:\s+/).pop().trim();
 
 export function parseChannel(id, name, cat) {
   const out = { id, name, cat, q: quality(name), alt: ALT.test(name), event: false, nk: null, start: null };
@@ -58,12 +73,17 @@ export function parseChannel(id, name, cat) {
   const ci = body.indexOf(':');
   if (ci >= 0) { out.prefix = body.slice(0, ci).replace(/\s*\d+$/, '').trim(); body = body.slice(ci + 1); }
   const parts = body.trim().split(/\s+(?:vs\.?|v\.?|at|@)\s+/i);
-  if (parts.length === 2 && parts[0] && parts[1]) { out.event = true; out.a = toks(parts[0]); out.b = toks(parts[1]); }
-  else out.nk = networkInfo(name);
+  if (parts.length === 2 && parts[0] && parts[1]) { out.event = true; out.a = toks(cleanSide(parts[0])); out.b = toks(cleanSide(parts[1])); if (!out.a.length || !out.b.length) out.event = false; }
+  if (!out.event) out.nk = networkInfo(name);
   return out;
 }
 
 // ---- matching ----
+export function teamPresent(textNorm, t) {   // is this team named in a (normalized) piece of text?
+  const hay = ' ' + textNorm + ' ';
+  return [t.location, t.shortDisplayName, t.displayName, t.name].filter(Boolean).map(norm).some(k => k.length >= 4 && hay.includes(' ' + k + ' '))
+    || (t.abbreviation && t.abbreviation.length >= 3 && hay.includes(' ' + norm(t.abbreviation) + ' '));
+}
 function teamKeys(t) {
   const full = [t.location, t.shortDisplayName, t.displayName, t.name].filter(Boolean).map(toks).filter(k => k.length);
   const abbr = t.abbreviation ? norm(t.abbreviation).replace(/ /g, '') : '';
@@ -80,13 +100,14 @@ function sideScore(tokens, keys) {
   }
   return best;
 }
-export const TIER_LABEL = { 4: 'Confirmed', 3: 'Probable', 2: 'Probable', 1: 'Unverified', 0.5: 'Unverified' };
+export const TIER_LABEL = { 4: 'Confirmed', 3: 'Probable', 2: 'Probable', 1: 'Unverified', 0.5: 'Unverified', 0.25: 'Unverified' };
 export const TIER_WHY = {
   4: 'Both teams and start time match',
   3: 'Both teams match; start time not in channel name',
   2: 'Teams partly match',
   1: 'National network listed as carrying this game; may be blacked out or a different feed',
-  0.5: 'Local affiliate of a network listed for this game',
+  0.5: 'Your local affiliate of a network listed for this game',
+  0.25: 'Program guide shows a different program on this channel',
 };
 
 export function matchGame(g, channels) {

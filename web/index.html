@@ -33,6 +33,13 @@
   <input id="srv" placeholder="Server URL (https://…)" autocapitalize="off" autocomplete="off">
   <input id="usr" placeholder="Username" autocapitalize="off" autocomplete="off">
   <input id="pwd" placeholder="Password" type="password" autocomplete="off">
+  <details><summary>Or use an M3U playlist URL</summary>
+    <input id="m3u" placeholder="https://…/get.php?username=…&password=…" autocapitalize="off" autocomplete="off">
+    <p class="muted">If it is a standard get.php link, the login is read from it and everything works. Otherwise program-guide checks are unavailable.</p></details>
+  <details><summary>Local channels &amp; favorites</summary>
+    <input id="locals" placeholder="wsoc=abc, wbtv=cbs" autocapitalize="off" autocomplete="off">
+    <p class="muted">Channel-name keyword = the network it carries. Local channels rank as Unverified.</p>
+    <button id="resetfav" type="button">Reset favorites to defaults</button></details>
   <p id="setmsg" class="muted"></p>
   <button id="save" value="x">Save &amp; load channels</button>
   <button id="reload" type="button">Reload channel list</button>

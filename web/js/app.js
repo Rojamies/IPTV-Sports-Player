@@ -1,7 +1,8 @@
 import { get, set } from './store.js';
 import { fetchGames } from './espn.js';
-import { isFavGame } from './teams.js';
-import { matchGame, rank, TIER_LABEL, TIER_WHY, QUALITY_LABEL } from './match.js';
+import { isFavGame, toggleFav, resetFavs, favCount, isFavTeam } from './teams.js';
+import { checkLinear, verdictFor } from './epg.js';
+import { matchGame, rank, TIER_LABEL, TIER_WHY, QUALITY_LABEL, setLocals, parseLocals } from './match.js';
 import { getCreds, saveCreds, clearCreds, loadCatalog, streamUrl } from './xtream.js';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +14,8 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = fals
 
 // ---------- data ----------
 const rel = () => get('rel', {});
-const matches = g => rank(matchGame(g, S.channels), rel());
+const matches = g => rank(matchGame(g, S.channels).map(m => { const v = verdictFor(g.gid, m.ch.id); return v ? { ...m, tier: v.tier, why: v.why } : m; }), rel());
+const epgDone = new Map();   // gid -> time of last program-guide check
 const fmtTime = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return +d; };
 const statusText = g => g.state === 'in' ? g.detail : g.state === 'post' ? 'Final' : fmtTime(g.start);
@@ -67,7 +69,7 @@ function bcRow(m, i) {
   const start = c.start && c.start > Date.now() ? ` · starts ${fmtTime(c.start)}` : '';
   const flags = [c.alt ? 'Alternate' : 'Main', quality(c), r ? (r.fail > r.ok ? 'Unreliable here' : r.ok ? 'Worked before' : '') : ''].filter(Boolean).join(' · ');
   return `<div class="card bc" data-i="${i}"><div><div class="nm">${esc(c.name.replace(/\s+@\s+.*$/, ''))}</div>
-    <small>${esc(flags)}${esc(start)}</small><br><small>${esc(TIER_WHY[m.tier])}</small></div>
+    <small>${esc(flags)}${esc(start)}</small><br><small>${esc(m.why || TIER_WHY[m.tier])}</small></div>
     <span class="badge ${lab === 'Confirmed' ? 'b-confirmed' : lab === 'Probable' ? 'b-probable' : ''}">${lab}</span></div>`;
 }
 let detailList = [], showAll = false;
@@ -75,7 +77,8 @@ function openGame(gid, keep) {
   const g = S.games.find(x => x.gid === gid); if (!g) return;
   S.detailGid = gid; if (!keep) showAll = false;
   detailList = S.channels.length ? matches(g) : [];
-  const shown = showAll ? detailList : detailList.slice(0, 3), side = x => `<div class="row"><span>${esc(x.team.displayName)}</span><b class="sc">${g.state === 'pre' ? '' : esc(x.score)}</b></div>`;
+  const shown = showAll ? detailList : detailList.slice(0, 3);
+  const side = x => `<div class="row"><span>${esc(x.team.displayName)} <button class="fvb" data-fav-team="${esc(g.league + ':' + x.team.id)}" aria-label="Toggle favorite">${isFavTeam(g.league, x.team.id) ? '★' : '☆'}</button></span><b class="sc">${g.state === 'pre' ? '' : esc(x.score)}</b></div>`;
   $('detail').innerHTML = `<div class="inner"><button id="dback">← Back</button>
     <div class="hero"><small>${esc(g.label)} · ${esc(g.sport)}</small>${side(g.away)}${side(g.home)}
     <div class="${g.state === 'in' ? 'live' : 'muted'}">${esc(statusText(g))}${g.state === 'pre' ? ' · ' + new Date(g.start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : ''}</div></div>
@@ -84,6 +87,10 @@ function openGame(gid, keep) {
       : shown.map((m, i) => bcRow(m, i)).join('') || '<div class="empty">No matching channels yet. Event channels usually appear close to game time, so check again soon.</div>'}
     ${!showAll && detailList.length > 3 ? `<button id="dall" style="width:100%">Show all ${detailList.length}</button>` : ''}</div>`;
   $('detail').hidden = false;
+  if (getCreds() && getCreds().server && S.channels.length && Date.now() - (epgDone.get(gid) || 0) > 5 * 6e4) {
+    epgDone.set(gid, Date.now());
+    checkLinear(g, detailList).then(changed => { if (changed && S.detailGid === gid) openGame(gid, true); });
+  }
 }
 
 // ---------- channels tab ----------
@@ -106,7 +113,7 @@ function stopPlayback() {
 function markRel(id, ok) { const r = rel(), x = r[id] || { ok: 0, fail: 0 }; x[ok ? 'ok' : 'fail']++; r[id] = x; set('rel', r); }
 function startStream() {
   stopPlayback(); $('perr').hidden = true; $('spin').hidden = false;
-  const url = streamUrl(S.cur.ch.id), el = v();
+  const url = streamUrl(S.cur.ch), el = v();
   if (window.Hls && Hls.isSupported()) {
     hls = new Hls({ enableWorker: true });
     hls.loadSource(url); hls.attachMedia(el);
@@ -185,6 +192,7 @@ document.addEventListener('click', e => {
   if (t && t.dataset.ch) { const ch = S.channels.find(c => String(c.id) === t.dataset.ch); return play(null, ch); }
   if (t && t.closest('#detail')) {
     if (t.id === 'dback') { $('detail').hidden = true; S.detailGid = null; return; }
+    if (t.dataset.favTeam) { const [lg, id] = t.dataset.favTeam.split(':'); toggleFav(lg, id); openGame(S.detailGid, true); return render(); }
     if (t.id === 'dall') { showAll = true; return openGame(S.detailGid, true); }
     if (t.classList.contains('bc')) { const list = detailList, m = (showAll ? list : list.slice(0, 3))[+t.dataset.i]; return play(S.games.find(g => g.gid === S.detailGid), m.ch, list); }
   }
@@ -202,13 +210,21 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { if (e.target.id === 'cq') { S.q = e.target.value; renderChannels(); } });
 
 // ---------- settings ----------
-function openSettings() { const c = getCreds() || {}; $('srv').value = c.server || ''; $('usr').value = c.user || ''; $('pwd').value = c.pass || ''; $('setmsg').textContent = S.catalog ? `${S.channels.length} channels loaded` : ''; $('settings').showModal(); }
+function openSettings() { const c = getCreds() || {}; $('srv').value = c.server || ''; $('usr').value = c.user || ''; $('pwd').value = c.pass || ''; $('m3u').value = c.m3u || ''; $('locals').value = get('localsText', 'wsoc=abc'); $('setmsg').textContent = (S.catalog ? `${S.channels.length} channels loaded. ` : '') + `${favCount()} favorite teams.`; $('settings').showModal(); }
 $('gear').onclick = openSettings;
-$('save').onclick = () => { if ($('srv').value && $('usr').value && $('pwd').value) { saveCreds({ server: $('srv').value, user: $('usr').value, pass: $('pwd').value }); S.catalog = null; S.channels = []; refreshCatalog(true); } };
-$('reload').onclick = () => { $('setmsg').textContent = 'Reloading…'; refreshCatalog(true).then(() => $('setmsg').textContent = `${S.channels.length} channels loaded`); };
+function applyLocals() { set('localsText', $('locals').value); setLocals(parseLocals($('locals').value)); }
+$('save').onclick = () => {
+  applyLocals();
+  if ($('m3u').value.trim() || ($('srv').value && $('usr').value && $('pwd').value)) {
+    saveCreds({ server: $('srv').value, user: $('usr').value, pass: $('pwd').value, m3u: $('m3u').value }); S.catalog = null; S.channels = []; epgDone.clear(); refreshCatalog(true);
+  }
+};
+$('resetfav').onclick = () => { resetFavs(); $('setmsg').textContent = `Favorites reset to Sports Calendar defaults (${favCount()} teams).`; render(); };
+$('reload').onclick = () => { applyLocals(); $('setmsg').textContent = 'Reloading…'; refreshCatalog(true).then(() => $('setmsg').textContent = `${S.channels.length} channels loaded`); };
 $('signout').onclick = () => { clearCreds(); S.catalog = null; S.channels = []; $('settings').close(); render(); };
 
 // ---------- boot ----------
+setLocals(parseLocals(get('localsText', 'wsoc=abc')));
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js').catch(() => { });
 render(); refreshGames(); refreshCatalog(false);
 setInterval(() => { if (document.visibilityState === 'visible') refreshGames(); }, 60000);

@@ -1,6 +1,8 @@
 <!DOCTYPE html><meta charset="utf-8"><title>match tests</title><pre id="o"></pre>
 <script type="module">
-import { parseChannel, matchGame, rank, parseTime } from './js/match.js';
+import { parseChannel, matchGame, rank, parseTime, setLocals, parseLocals } from './js/match.js';
+import { parseM3U, toHls, xtreamFromM3U } from './js/m3u.js';
+import { judge } from './js/epg.js';
 const out = []; let bad = 0;
 const ok = (c, m) => { if (!c) bad++; out.push((c ? 'PASS ' : 'FAIL ') + m); };
 const T = (loc, name, abbr, id) => ({ id, location: loc, displayName: name, shortDisplayName: loc, name: name.replace(loc + ' ', ''), abbreviation: abbr });
@@ -25,7 +27,7 @@ ok(parseTime('Aug 25 7:55 PM CEST', now) === null, 'non-ET time ignored');
 ok(ch[0].event && ch[0].a.join(' ') === 'piedmont', 'event parsed');
 ok(ch[6].nk && ch[6].nk.key === 'espn2', 'ESPN2 FHD is network espn2');
 ok(ch[8].nk && ch[8].nk.key === 'espn2', '"ESPN 2 HD" is espn2');
-ok(ch[9].nk && ch[9].nk.local, 'ABC NY is a local');
+ok(ch[9].nk === null, 'ABC NY is no longer guessed as a local (locals are user-configured)');
 const m = matchGame(g, ch);
 const ids = m.map(x => x.ch.id);
 ok(ids.includes(0) && ids.includes(1) && ids.includes(2), 'three exact channels found');
@@ -37,5 +39,39 @@ const r = rank(m);
 ok(r[0].tier === 4 && !r[0].ch.alt, 'top result is confirmed main feed');
 ok(r.findIndex(x => x.ch.id === 11) > r.findIndex(x => x.ch.id === 0), 'alternate (Spanish) ranks below main');
 ok(r[r.length - 1].tier === 1, 'linear network ranks last');
+
+// ---- provider-specific formats seen in the real catalog ----
+const mn = { id: 's1', league: 'mens-college-basketball', state: 'pre', start: Date.parse('2026-12-03T00:30:00Z'), nets: ['BTN'],
+  home: { team: T('Michigan State', 'Michigan State Spartans', 'MSU', '127'), score: '' },
+  away: { team: T('Minnesota', 'Minnesota Golden Gophers', 'MIN', '135'), score: '' } };
+const p1 = parseChannel(1, 'FOX ONE 03: College Basketball - Minnesota at Michigan State (Big Ten Network) @ 2 Dec 06:30 PM ET', 1);
+ok(p1.event && p1.a.join(' ') === 'minnesota' && p1.b.join(' ') === 'michigan state', 'descriptor and (network) stripped from sides');
+const p2 = parseChannel(2, "FOX ONE 04: Women's College Basketball - Big East Women's: UNLV at UConn (FS1) @ 2 Dec 06:30 PM ET", 1);
+ok(p2.event && p2.a.join(' ') === 'unlv' && p2.b.join(' ') === 'uconn', 'league: prefix stripped');
+ok(matchGame(mn, [p1]).map(x => x.tier)[0] === 4, 'FOX ONE format is Confirmed (tier 4)');
+ok(parseChannel(3, 'FOX ONE 08: NO EVENT', 1).event === false, 'NO EVENT is not an event');
+ok(parseChannel(4, 'US: CBS East', 1).nk?.key === 'cbs', 'US: CBS East is network cbs');
+ok(parseChannel(5, 'US: CBS 4K UHD (Event Only)', 1).nk?.key === 'cbs', 'CBS 4K (Event Only) is network cbs');
+ok(parseChannel(6, 'US: WSOC Charlotte', 1).nk === null, 'local not matched until configured');
+setLocals(parseLocals('wsoc=abc, wbtv=cbs, junk=nothing'));
+ok(parseChannel(6, 'US: WSOC Charlotte', 1).nk?.key === 'abc' && parseChannel(6, 'US: WSOC Charlotte', 1).nk.local, 'configured local maps to abc');
+ok(parseChannel(7, 'Fox 4 Dallas - Fort Worth', 1).nk === null, 'unconfigured local ignored');
+const abcGame = { ...g, nets: ['ABC'] };
+const mm = matchGame(abcGame, [parseChannel(6, 'US: WSOC Charlotte', 1), parseChannel(8, 'US: ABC East', 1)]);
+ok(mm.length === 2 && mm.find(x => x.ch.id === 6).tier === 0.5 && mm.find(x => x.ch.id === 8).tier === 1, 'ABC national=1, configured local=0.5');
+setLocals({});
+// ---- guide verdicts ----
+const L = (title, a, b, d = '') => ({ title, desc: d, start: g.start + a * 6e4, stop: g.start + b * 6e4 });
+ok(judge(g, [L('Piedmont at Western Carolina', -5, 120)])?.tier === 4, 'guide naming both teams = Confirmed');
+ok(judge(g, [L('SportsCenter', -30, 60)])?.tier === 0.25, 'guide showing other program = tier 0.25');
+ok(judge(g, [L('Old show', -600, -500)]) === null, 'no listing in window = no verdict');
+ok(judge(g, [L('College Basketball', 0, 120, 'Piedmont vs Western Carolina Catamounts')])?.tier === 4, 'teams in description count');
+// ---- M3U ----
+const pl = parseM3U('#EXTM3U\n#EXTINF:-1 tvg-id="x" group-title="USA | Sports",US: ESPN FHD\nhttps://h.example/live/u/p/123.ts\n#EXTINF:-1,Plain, With Comma\nhttp://h/a.m3u8\n');
+ok(pl.length === 2 && pl[0].name === 'US: ESPN FHD' && pl[0].group === 'USA | Sports' && pl[1].name === 'With Comma', 'M3U parsed');
+ok(toHls(pl[0].url).endsWith('/123.m3u8') && toHls(pl[1].url) === 'http://h/a.m3u8', '.ts live URL converted to .m3u8, others unchanged');
+const xs = xtreamFromM3U('https://host.example:8080/get.php?username=U1&password=P1&type=m3u_plus');
+ok(xs && xs.user === 'U1' && xs.pass === 'P1' && xs.server === 'https://host.example:8080', 'Xtream login read from get.php URL');
+ok(xtreamFromM3U('https://x.example/list.m3u') === null, 'plain playlist URL gives no login');
 o.textContent = out.join('\n') + `\n\n${bad ? bad + ' FAILED' : 'ALL PASSED'}`;
 </script>
