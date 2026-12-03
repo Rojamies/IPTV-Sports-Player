@@ -5,6 +5,7 @@ import { checkLinear, verdictFor } from './epg.js';
 import { matchGame, rank, TIER_LABEL, TIER_WHY, QUALITY_LABEL, setLocals, parseLocals } from './match.js';
 import { getCreds, saveCreds, clearCreds, loadCatalog, streamUrl } from './xtream.js';
 
+const BUILD = '2026-12-02.4';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const S = { games: [], channels: [], catalog: null, tab: 'games', filter: 'today', favOnly: false, q: '', cur: null, note: '' };
@@ -219,7 +220,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { if (e.target.id === 'cq') { S.q = e.target.value; renderChannels(); } });
 
 // ---------- settings ----------
-function openSettings() { const c = getCreds() || {}; $('srv').value = c.server || ''; $('usr').value = c.user || ''; $('pwd').value = c.pass || ''; $('m3u').value = c.m3u || ''; $('locals').value = get('localsText', 'wsoc=abc'); $('setmsg').textContent = (S.catalog ? `${S.channels.length} channels loaded. ` : '') + `${favCount()} favorite teams.`; $('settings').showModal(); }
+function openSettings() { const c = getCreds() || {}; $('srv').value = c.server || ''; $('usr').value = c.user || ''; $('pwd').value = c.pass || ''; $('m3u').value = c.m3u || ''; $('locals').value = get('localsText', 'wsoc=abc'); $('setmsg').textContent = (S.catalog ? `${S.channels.length} channels loaded. ` : '') + `${favCount()} favorite teams. Build ${BUILD}.`; $('settings').showModal(); }
 $('gear').onclick = openSettings;
 function applyLocals() { set('localsText', $('locals').value); setLocals(parseLocals($('locals').value)); }
 $('save').onclick = () => {
@@ -227,6 +228,10 @@ $('save').onclick = () => {
   if ($('m3u').value.trim() || ($('srv').value && $('usr').value && $('pwd').value)) {
     saveCreds({ server: $('srv').value, user: $('usr').value, pass: $('pwd').value, m3u: $('m3u').value }); S.catalog = null; S.channels = []; epgDone.clear(); refreshCatalog(true);
   }
+};
+$('hardreload').onclick = async () => {   // drop the service worker and cached app files, then reload fresh
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch { }
+  location.reload();
 };
 $('resetfav').onclick = () => { resetFavs(); $('setmsg').textContent = `Favorites reset to Sports Calendar defaults (${favCount()} teams).`; render(); };
 $('reload').onclick = () => { applyLocals(); $('setmsg').textContent = 'Reloading…'; refreshCatalog(true).then(() => $('setmsg').textContent = `${S.channels.length} channels loaded`); };
