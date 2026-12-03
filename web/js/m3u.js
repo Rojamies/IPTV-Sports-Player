@@ -1,4 +1,5 @@
 // M3U playlist helpers (fallback when the provider gives only a playlist URL).
+const VOD = /\/(movie|series)\//i;
 export function parseM3U(text) {
   const out = []; let meta = null;
   for (const raw of text.split(/\r?\n/)) {
@@ -6,7 +7,10 @@ export function parseM3U(text) {
     if (l.startsWith('#EXTINF')) {
       const g = /group-title="([^"]*)"/.exec(l);
       meta = { name: l.slice(l.lastIndexOf(',') + 1).trim(), group: g ? g[1] : '' };
-    } else if (l && !l.startsWith('#') && meta) { out.push({ ...meta, url: l }); meta = null; }
+    } else if (l && !l.startsWith('#') && meta) {
+      if (!VOD.test(l)) out.push({ ...meta, url: l });   // ignore movies and series; keep live channels only
+      meta = null;
+    }
   }
   return out;
 }

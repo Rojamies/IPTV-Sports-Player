@@ -69,6 +69,8 @@ ok(judge(g, [L('College Basketball', 0, 120, 'Piedmont vs Western Carolina Catam
 // ---- M3U ----
 const pl = parseM3U('#EXTM3U\n#EXTINF:-1 tvg-id="x" group-title="USA | Sports",US: ESPN FHD\nhttps://h.example/live/u/p/123.ts\n#EXTINF:-1,Plain, With Comma\nhttp://h/a.m3u8\n');
 ok(pl.length === 2 && pl[0].name === 'US: ESPN FHD' && pl[0].group === 'USA | Sports' && pl[1].name === 'With Comma', 'M3U parsed');
+const pv = parseM3U(['#EXTM3U', '#EXTINF:-1,Some Movie', 'https://h/movie/u/p/5.mkv', '#EXTINF:-1,Show S01E01', 'https://h/series/u/p/6.mp4', '#EXTINF:-1,Live One', 'https://h/live/u/p/7.ts'].join('\n'));
+ok(pv.length === 1 && pv[0].name === 'Live One', 'M3U: movies and series ignored, live kept');
 ok(toHls(pl[0].url).endsWith('/123.m3u8') && toHls(pl[1].url) === 'http://h/a.m3u8', '.ts live URL converted to .m3u8, others unchanged');
 const xs = xtreamFromM3U('https://host.example:8080/get.php?username=U1&password=P1&type=m3u_plus');
 ok(xs && xs.user === 'U1' && xs.pass === 'P1' && xs.server === 'https://host.example:8080', 'Xtream login read from get.php URL');

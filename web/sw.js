@@ -1,5 +1,5 @@
 // Caches the app shell only. Never caches provider API or video traffic.
-const V = 'shell-v5', FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'icon.svg',
+const V = 'shell-v6', FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'icon.svg',
   'js/app.js', 'js/store.js', 'js/teams.js', 'js/espn.js', 'js/match.js', 'js/xtream.js', 'js/m3u.js', 'js/epg.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));

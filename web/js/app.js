@@ -5,7 +5,7 @@ import { checkLinear, verdictFor } from './epg.js';
 import { matchGame, rank, TIER_LABEL, TIER_WHY, QUALITY_LABEL, setLocals, parseLocals, isNational } from './match.js';
 import { getCreds, saveCreds, clearCreds, loadCatalog, streamUrl } from './xtream.js';
 
-const BUILD = '2026-12-02.5';
+const BUILD = '2026-12-02.6';
 // Charlotte-area affiliates found in the provider's catalog; editable in settings.
 const DEFAULT_LOCALS = 'wsoc=abc, wbtv=cbs, wcnc=nbc, wjzy=fox';
 const localsText = () => { const t = get('localsText', ''); return !t || t === 'wsoc=abc' ? DEFAULT_LOCALS : t; };
