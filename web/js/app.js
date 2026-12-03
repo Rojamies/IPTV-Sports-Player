@@ -15,7 +15,15 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = fals
 // ---------- data ----------
 const rel = () => get('rel', {});
 const matches = g => rank(matchGame(g, S.channels).map(m => { const v = verdictFor(g.gid, m.ch.id); return v ? { ...m, tier: v.tier, why: v.why } : m; }), rel());
-const epgDone = new Map();   // gid -> time of last program-guide check
+const epgNote = new Map(), epgDone = new Map();
+function guideLine(r) {
+  if (r === undefined) return 'Program guide: checking network channels…';
+  if (!r) return '';
+  if (r.skip) return r.skip;
+  if (!r.checked) return 'Program guide: no network channel is listed for this game (event channels are matched by name).';
+  const p = [r.confirmed && r.confirmed + ' confirmed', r.other && r.other + ' showing another program', r.empty && r.empty + ' with no guide entry near this game', r.errors && r.errors + ' failed (' + r.firstError + ')'].filter(Boolean);
+  return `Program guide: checked ${r.checked} network channel${r.checked === 1 ? '' : 's'} — ${p.join(', ')}.`;
+}   // gid -> time of last program-guide check
 const fmtTime = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const dayStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return +d; };
 const statusText = g => g.state === 'in' ? g.detail : g.state === 'post' ? 'Final' : fmtTime(g.start);
@@ -83,13 +91,14 @@ function openGame(gid, keep) {
     <div class="hero"><small>${esc(g.label)} · ${esc(g.sport)}</small>${side(g.away)}${side(g.home)}
     <div class="${g.state === 'in' ? 'live' : 'muted'}">${esc(statusText(g))}${g.state === 'pre' ? ' · ' + new Date(g.start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : ''}</div></div>
     <h3>${showAll ? 'All broadcasts' : 'Best broadcasts'} ${detailList.length ? '(' + detailList.length + ')' : ''}</h3>
+    ${getCreds() && S.channels.length ? `<p class="muted" style="margin:0 0 6px">${esc(guideLine(g.state === 'post' ? null : epgNote.get(gid)))}</p>` : ''}
     ${!getCreds() ? '<div class="empty">Add your provider login (⚙) first.</div>' : !S.channels.length ? '<div class="empty">Channel list still loading…</div>'
       : shown.map((m, i) => bcRow(m, i)).join('') || '<div class="empty">No matching channels yet. Event channels usually appear close to game time, so check again soon.</div>'}
     ${!showAll && detailList.length > 3 ? `<button id="dall" style="width:100%">Show all ${detailList.length}</button>` : ''}</div>`;
   $('detail').hidden = false;
   if (getCreds() && getCreds().server && S.channels.length && Date.now() - (epgDone.get(gid) || 0) > 5 * 6e4) {
     epgDone.set(gid, Date.now());
-    checkLinear(g, detailList).then(changed => { if (changed && S.detailGid === gid) openGame(gid, true); });
+    checkLinear(g, detailList).catch(e => ({ skip: 'Guide check failed: ' + e.message })).then(r => { epgNote.set(gid, r); if (S.detailGid === gid) openGame(gid, true); });
   }
 }
 

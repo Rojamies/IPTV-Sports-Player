@@ -29,12 +29,19 @@ export function judge(game, list) {
 }
 
 // Checks up to 12 candidate linear channels (API calls only, no stream connections).
+// Returns a summary: { checked, confirmed, other, empty, errors, firstError } (null when not applicable).
 export async function checkLinear(game, items) {
-  const c = getCreds(); if (!c || !c.server || game.state === 'post') return false;
+  const c = getCreds();
+  if (!c || !c.server) return { skip: 'Program guide checks need the Xtream login (not available with a plain M3U playlist).' };
+  if (game.state === 'post') return null;
   const lin = items.filter(m => m.ch.nk && !m.ch.event).slice(0, 12);
-  let changed = false;
+  const r = { checked: lin.length, confirmed: 0, other: 0, empty: 0, errors: 0, firstError: '' };
   await Promise.all(lin.map(async m => {
-    try { const v = judge(game, await listings(m.ch.id)); if (v) { verdicts.set(game.gid + ':' + m.ch.id, v); changed = true; } } catch { }
+    try {
+      const v = judge(game, await listings(m.ch.id));
+      if (!v) r.empty++;
+      else { verdicts.set(game.gid + ':' + m.ch.id, v); v.tier === 4 ? r.confirmed++ : r.other++; }
+    } catch (e) { r.errors++; r.firstError = r.firstError || e.message; }
   }));
-  return changed;
+  return r;
 }
